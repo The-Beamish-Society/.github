@@ -176,7 +176,8 @@ class TestReading(unittest.TestCase):
     def test_nothing_readable_is_nothing_seen(self):
         facts = self._read()
         for fact, value in facts.items():
-            if fact not in ("name", "public", "newest", "inherits_pages", "settings_only", "bypass"):
+            if fact not in ("name", "public", "newest", "inherits_pages", "settings_only",
+                            "bypass"):
                 with self.subTest(fact=fact):
                     self.assertIsNone(value)
 
