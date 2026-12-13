@@ -31,13 +31,23 @@ def problems(tag, version, on_main, check_runs, release_exists):
     return found
 
 
-def _run(*argv):
-    return subprocess.run(argv, capture_output=True, text=True, check=False)
+def _run(*argv, env=None):
+    return subprocess.run(argv, capture_output=True, text=True, check=False, env=env)
 
 
 def _version():
-    done = _run("make", "--silent", "--no-print-directory", "version")
+    """The repository's own answer. Its code never sees the token."""
+    env = {name: value for name, value in os.environ.items()
+           if name not in ("GH_TOKEN", "GITHUB_TOKEN")}
+    done = _run("make", "--silent", "--no-print-directory", "version", env=env)
     return done.stdout.strip() if done.returncode == 0 else ""
+
+
+def _on_main(sha, branch):
+    """Whether `sha` was itself a state of the main branch, not only merged into it.
+    The branch has its full name, because a tag may be called `origin/main`."""
+    done = _run("git", "rev-list", "--first-parent", "refs/remotes/origin/" + branch)
+    return done.returncode == 0 and sha in done.stdout.split()
 
 
 def _check_runs(repository, sha):
@@ -65,12 +75,11 @@ def _release_exists(repository, tag):
 def main():
     tag, sha = os.environ["TAG"], os.environ["SHA"]
     repository = os.environ["REPOSITORY"]
-    branch = "origin/" + os.environ.get("DEFAULT_BRANCH", "main")
     try:
-        found = problems(
-            tag, _version(),
-            _run("git", "merge-base", "--is-ancestor", sha, branch).returncode == 0,
-            _check_runs(repository, sha), _release_exists(repository, tag))
+        looked_up = (_on_main(sha, os.environ.get("DEFAULT_BRANCH", "main")),
+                     _check_runs(repository, sha), _release_exists(repository, tag))
+        # Asking for the version runs the tagged code, so everything else comes first.
+        found = problems(tag, tag[1:], *looked_up) or problems(tag, _version(), *looked_up)
     except ValueError as problem:
         found = [str(problem)]
     for problem in found:

@@ -1,4 +1,8 @@
+import io
+import subprocess
 import unittest
+from contextlib import redirect_stdout
+from unittest import mock
 
 from tools import audit
 
@@ -16,6 +20,16 @@ jobs:
     uses: The-Beamish-Society/.github/.github/workflows/check.yml@%s  # v1.0.0
     with:
       checks: '["lint", "test"]'
+""" % PIN
+DEEP = """
+name: deep
+on:
+  schedule: [{cron: "0 4 * * *"}]
+jobs:
+  deep:
+    uses: The-Beamish-Society/.github/.github/workflows/check.yml@%s
+    with:
+      checks: '["deep"]'
 """ % PIN
 
 
@@ -37,7 +51,7 @@ def good(**changes):
              "alerts": True, "secret_scanning": True, "push_protection": True,
              "private_reports": True,
              "delete_branch": True, "ci": CI, "makefile": "check:", "readme": "r",
-             "license": "l", "security": "s", "deep": None, "has_deep": False}
+             "license": "l", "security": "s", "deep_file": "", "deep": None}
     facts.update(changes)
     return facts
 
@@ -109,14 +123,111 @@ class TestJudge(unittest.TestCase):
 
     def test_the_last_deep_run(self):
         self.assertNotIn("last deep run", said(good()))
-        self.assertEqual(audit.UNSEEN, said(good(has_deep=True))["last deep run"])
-        self.assertIn("2026-12-01", said(good(has_deep=True, deep="2026-12-01"))["last deep run"])
+        self.assertEqual(audit.UNSEEN, said(good(deep_file=DEEP))["last deep run"])
+        self.assertIn("2026-12-01", said(good(deep_file=DEEP, deep="2026-12-01"))["last deep run"])
+
+    def test_a_deep_file_that_cannot_be_seen_is_said(self):
+        self.assertEqual(audit.UNSEEN, said(good(deep_file=None))["deep file"])
+
+    def test_deep_must_not_report_under_the_required_name(self):
+        self.assertEqual("ok", said(good(deep_file=DEEP))["deep file"])
+        for text in (DEEP.replace("  deep:\n", "  check:\n"),
+                     DEEP.replace("  deep:\n", "  deep:\n    name: check\n"),
+                     DEEP.replace("  deep:\n", "  deep:\n    name: check / required\n"),
+                     DEEP.replace("  deep:\n", "  deep:\n    name: ${{ 'check' }}\n"),
+                     "not: [yaml", "jobs: text"):
+            with self.subTest(text=text):
+                self.assertTrue(said(good(deep_file=text))["deep file"].startswith("missing"))
+
+    def test_the_list_of_checks_must_be_one_that_would_run(self):
+        for wrong in ('["deep"]', "[]", '["lint"]', '["lint", "tset"', '["lint", "test", "check"]'):
+            with self.subTest(wrong=wrong):
+                got = said(good(ci=CI.replace('["lint", "test"]', wrong)))
+                self.assertTrue(got["CI file"].startswith("missing"), got["CI file"])
+        more = CI + "      python: '3.11'\n"
+        self.assertTrue(said(good(ci=more))["CI file"].startswith("missing"))
 
     def test_settings_only_asks_for_no_check_or_file(self):
         got = said(good(settings_only=True, ci="", makefile="", license="",
                         rules=rules()[:3], alerts=False))
         self.assertEqual({"ok"}, set(got.values()))
         self.assertNotIn("CI file", got)
+
+
+class TestReading(unittest.TestCase):
+    REPO = {"full_name": "o/r", "default_branch": "main", "private": False}
+
+    def _read(self, **answers):
+        """`read`, with each request answered by the first key its path holds."""
+        def get(path):
+            for key, answer in answers.items():
+                if key.replace("__", "/").replace("_", "-") in path:
+                    return answer
+            return None, 403
+        with mock.patch.object(audit, "get", side_effect=get):
+            return audit.read(self.REPO, PIN)
+
+    def test_every_request_is_a_get(self):
+        done = subprocess.CompletedProcess([], 0, "{}", "")
+        with mock.patch.object(audit.subprocess, "run", return_value=done) as run:
+            audit.get("user")
+        self.assertEqual(["gh", "api", "--method", "GET", "user"], run.call_args.args[0])
+
+    def test_nothing_readable_is_nothing_seen(self):
+        facts = self._read()
+        for fact, value in facts.items():
+            if fact not in ("name", "public", "newest", "inherits_pages", "settings_only", "bypass"):
+                with self.subTest(fact=fact):
+                    self.assertIsNone(value)
+
+    def test_a_hidden_bypass_list_stays_hidden(self):
+        rule = {"type": "deletion", "ruleset_id": 7}
+        facts = self._read(rules__branches=([rule], 200), rulesets__7=({"id": 7}, 200))
+        self.assertEqual({7: None}, facts["bypass"])
+
+    def test_alerts_are_off_only_when_an_administrator_is_told_so(self):
+        for admin, want in ((True, False), (False, None)):
+            with self.subTest(admin=admin):
+                with mock.patch.object(audit, "get", side_effect=lambda path, admin=admin: (
+                        ({"permissions": {"admin": admin}}, 200) if path == "repos/o/r"
+                        else (None, 404))):
+                    self.assertIs(want, audit.read(self.REPO, PIN)["alerts"])
+
+
+class TestPrivateRepositories(unittest.TestCase):
+    def _main(self, login, memberships, repositories):
+        def get(path):
+            if path == "user":
+                return {"login": login, "plan": {"name": "pro"}}, 200
+            if path.startswith("user/memberships/orgs/"):
+                role = memberships.get(path.rsplit("/", 1)[1])
+                return ({"role": role, "state": "active"}, 200) if role else (None, 404)
+            return None, 404
+        said = io.StringIO()
+        with mock.patch.object(audit, "get", side_effect=get), redirect_stdout(said), \
+                mock.patch.object(audit, "_repositories",
+                                  side_effect=lambda owner, _login: repositories.get(owner, [])), \
+                mock.patch.object(audit, "read", side_effect=lambda repo, _newest: good()):
+            audit.main()
+        return said.getvalue()
+
+    def test_an_account_that_may_hide_some_is_named(self):
+        ocrdb = {"panopticon-scanner": [{
+            "full_name": "panopticon-scanner/ocrdb", "archived": False, "fork": False,
+            "private": False}]}
+        line = "%s: it may have private repositories this sign-in could not see"
+        for login, memberships, hidden in (
+                ("psyberone", {audit.SOCIETY: "member"}, [audit.SOCIETY]),
+                ("psyberone", {audit.SOCIETY: "admin"}, []),
+                ("owner", {audit.SOCIETY: "admin"}, ["psyberone"])):
+            with self.subTest(login=login, memberships=memberships):
+                said = self._main(login, memberships, ocrdb)
+                self.assertEqual([line % name for name in hidden],
+                                 [text for text in said.splitlines() if "private repos" in text])
+
+    def test_the_one_repository_followed_elsewhere_is_missed_when_absent(self):
+        said = self._main("psyberone", {audit.SOCIETY: "admin"}, {})
+        self.assertIn("panopticon-scanner/ocrdb: could not see", said)
 
 
 class TestScope(unittest.TestCase):

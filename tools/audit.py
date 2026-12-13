@@ -12,6 +12,8 @@ import subprocess
 
 import yaml
 
+from ci import plan as checks_plan
+
 SOCIETY = "The-Beamish-Society"
 SOURCE = SOCIETY + "/.github"
 OWNERS = (SOCIETY, "psyberone", "panopticon-scanner")
@@ -66,6 +68,25 @@ def ci_problem(text, is_source=False):
     used = str(jobs["check"].get("uses"))
     if not (used == OWN if is_source else PINNED.fullmatch(used)):
         return "it does not call the shared workflow at a full commit"
+    try:
+        words = {job["check"] for job in checks_plan.build(
+            str(inputs["checks"]), str(inputs.get("python", "[]")))}
+    except ValueError as problem:
+        return "its list would be refused: %s" % problem
+    return "it runs deep instead of the ordinary checks" if words == {checks_plan.ALONE} else None
+
+
+def deep_problem(text):
+    """What is wrong with a repository's `deep.yml`, or None. Its one job is called
+    `deep`: called `check`, it would report `check / required` for checks it never ran."""
+    try:
+        document = yaml.load(text, Loader=yaml.BaseLoader)
+    except yaml.YAMLError:
+        return "the file cannot be read"
+    jobs = document.get("jobs") if isinstance(document, dict) else None
+    if not isinstance(jobs, dict) or set(jobs) != {"deep"} or not isinstance(jobs["deep"], dict) \
+            or "name" in jobs["deep"]:
+        return "its one job must be called deep, with no other name"
     return None
 
 
@@ -124,8 +145,13 @@ def judge(facts):
                   ("secret scanning", _said(facts["secret_scanning"], "turned off")),
                   ("push protection", _said(facts["push_protection"], "turned off")),
                   ("private reports", _said(facts["private_reports"], "turned off"))]
-    if facts["has_deep"]:
-        lines.append(("last deep run", facts["deep"] or UNSEEN))
+    deep = facts["deep_file"]
+    if deep is None:
+        lines.append(("deep file", UNSEEN))
+    elif deep:
+        problem = deep_problem(deep)
+        lines += [("deep file", "missing: " + problem if problem else OK),
+                  ("last deep run", facts["deep"] or UNSEEN)]
     return lines
 
 
@@ -192,7 +218,7 @@ def read(repo, newest):
         "readme": _file(name, "README.md", "README"),
         "license": _file(name, "LICENSE", "LICENSE.md"),
         "security": _file(name, "SECURITY.md", ".github/SECURITY.md", "docs/SECURITY.md"),
-        "has_deep": bool(deep),
+        "deep_file": deep,
         "deep": "%s, %s" % (last[0]["created_at"][:10], last[0]["conclusion"]) if last else None}
 
 
@@ -212,6 +238,13 @@ def _repositories(owner, login):
         if len(answer) < 100:
             return found
         page += 1
+
+
+def _sees_all(owner, login):
+    """Whether the sign-in would be shown every private repository of `owner`."""
+    if owner == login:
+        return True
+    return (get("user/memberships/orgs/%s" % owner)[0] or {}).get("role") == "admin"
 
 
 def _newest():
@@ -244,6 +277,13 @@ def main():
                                                                       len(lines))))
             for setting, said in wrong:
                 print("    %-24s %s" % (setting, said))
+        if owner in ONLY:
+            seen = {repo["full_name"] for repo in repositories}
+            for name in ONLY[owner]:
+                if "%s/%s" % (owner, name) not in seen:
+                    print("%s/%s: %s" % (owner, name, UNSEEN))
+        elif not _sees_all(owner, user["login"]):
+            print("%s: it may have private repositories this sign-in %s" % (owner, UNSEEN))
     for owner in unread:
         print("%s: %s its repositories" % (owner, UNSEEN))
     return 1 if unread else 0

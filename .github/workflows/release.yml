@@ -92,6 +92,17 @@ jobs:
         with:
           name: release
           path: dist
+      - name: The tag must still name the commit that passed
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          now="$(gh api "repos/$GH_REPO/commits/refs/tags/$TAG" --jq .sha)"
+          if [ "$now" != "$GITHUB_SHA" ]; then
+            echo "::error::$TAG was moved while it was being released"
+            exit 1
+          fi
       - name: Check and publish them
         env:
           GH_TOKEN: ${{ github.token }}

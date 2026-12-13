@@ -76,6 +76,21 @@ jobs:
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: ${{ inputs.node }}
+      - name: The check must be a real target
+        env:
+          CHECK: ${{ matrix.check }}
+        run: |
+          # A folder with the target's name, or a target with nothing to run, makes
+          # `make` succeed without doing anything. `make -q` answers 1 only when there
+          # is something to run.
+          for target in setup "$CHECK"; do
+            code=0
+            make -rq "$target" > /dev/null || code=$?
+            if [ "$code" != 1 ]; then
+              echo "::error::make $target would run nothing: the Makefile needs a target $target with something to run, listed in .PHONY"
+              exit 1
+            fi
+          done
       - name: make setup
         run: make setup
       - name: Run the check

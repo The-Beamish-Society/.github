@@ -30,7 +30,7 @@ check: lint test ## Everything CI runs through make
 - `setup` must work from a clean checkout, on a person's computer as well as in CI.
 - A repository with nothing to lint or test yet says so in that target and succeeds.
 - List every target in `.PHONY`. Without it, a file or folder called `test` stops `make test`
-  from running, and it still succeeds.
+  from running, and it still succeeds. CI refuses a check that would run nothing.
 
 ## 2. `.github/workflows/ci.yml`
 
@@ -78,7 +78,8 @@ arrive as pull requests.
 A layer should test what people will receive, not the source tree.
 
 Slow checks, such as mutation testing, go in a target called `deep`. It runs from its own
-`.github/workflows/deep.yml`, nightly and by hand, with `checks: '["deep"]'`.
+`.github/workflows/deep.yml`, nightly and by hand, with `checks: '["deep"]'`. Call that job
+`deep`, not `check`: otherwise it would report `check / required` for checks it never ran.
 
 ## 4. Files
 
@@ -95,8 +96,8 @@ the repository is outside The Beamish Society or needs its own.
 - Dependency alerts are on. A public repository also has secret scanning, push protection and
   private vulnerability reports.
 
-`make audit`, here, shows what is missing. Use a sign-in that owns the organization, or it
-will say "could not see" for some of them.
+`make audit`, here, shows what is missing. No one sign-in sees every account's private
+repositories and settings, and it says "could not see" for the rest.
 
 ## Releases
 
