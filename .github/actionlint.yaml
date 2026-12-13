@@ -1,0 +1,6 @@
+# actionlint 1.7.12 does not know these two values yet. GitHub documents them: the
+# repository and commit of the workflow file that defines the job.
+paths:
+  .github/workflows/*.yml:
+    ignore:
+      - 'property "workflow_(repository|sha)" is not defined in object type'

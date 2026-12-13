@@ -12,6 +12,7 @@ setup: ## Get ready from a clean checkout
 
 lint: ## Style and obvious mistakes
 	$(PYTHON) -m ruff check .
+	.venv/bin/zizmor --offline --min-severity medium --quiet .github/workflows/
 
 test: ## The tests
 	$(PYTHON) -m unittest discover -s tests -t .
