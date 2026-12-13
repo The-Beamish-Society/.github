@@ -122,7 +122,8 @@ def judge(facts):
     if facts["public"]:
         lines += [("license", _said(facts["license"], "no LICENSE")),
                   ("secret scanning", _said(facts["secret_scanning"], "turned off")),
-                  ("push protection", _said(facts["push_protection"], "turned off"))]
+                  ("push protection", _said(facts["push_protection"], "turned off")),
+                  ("private reports", _said(facts["private_reports"], "turned off"))]
     if facts["has_deep"]:
         lines.append(("last deep run", facts["deep"] or UNSEEN))
     return lines
@@ -171,6 +172,7 @@ def read(repo, newest):
     actions = get("repos/%s/actions/permissions" % name)[0] or {}
     alerts, status = get("repos/%s/vulnerability-alerts" % name)
     administers = (detail.get("permissions") or {}).get("admin")
+    reports = get("repos/%s/private-vulnerability-reporting" % name)[0] or {}
     deep = _file(name, ".github/workflows/deep.yml")
     runs = get("repos/%s/actions/workflows/deep.yml/runs?status=completed&per_page=1" % name)[0] \
         if deep else None
@@ -184,6 +186,7 @@ def read(repo, newest):
         "alerts": True if alerts is not None else False if status == 404 and administers else None,
         "secret_scanning": _switch(detail, "secret_scanning"),
         "push_protection": _switch(detail, "secret_scanning_push_protection"),
+        "private_reports": reports.get("enabled"),
         "delete_branch": detail.get("delete_branch_on_merge"),
         "ci": _file(name, ".github/workflows/ci.yml"), "makefile": _file(name, "Makefile"),
         "readme": _file(name, "README.md", "README"),

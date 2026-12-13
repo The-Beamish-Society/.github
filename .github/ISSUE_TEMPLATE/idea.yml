@@ -1,0 +1,16 @@
+name: An idea
+description: Suggest a change.
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What are you trying to do?
+      description: The problem matters more than the solution.
+    validations:
+      required: true
+  - type: textarea
+    id: change
+    attributes:
+      label: What would you change?
+    validations:
+      required: true

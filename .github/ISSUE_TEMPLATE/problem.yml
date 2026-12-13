@@ -1,0 +1,26 @@
+name: Something is wrong
+description: Report a problem that can be made to happen again.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Please leave out passwords, tokens and private data. A security problem goes
+        through the Security tab instead, where only the maintainers see it.
+  - type: textarea
+    id: happened
+    attributes:
+      label: What happened, and what did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How can we make it happen?
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version or commit, and your operating system
+    validations:
+      required: true

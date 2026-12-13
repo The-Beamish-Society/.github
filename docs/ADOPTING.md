@@ -1,0 +1,128 @@
+# Adopting the standard
+
+The standard is a floor. A repository keeps every stricter rule and every extra check it has.
+
+## 1. A Makefile
+
+Give what the repository already does the common names. A target may call a script, `npm` or
+anything else.
+
+```make
+.DEFAULT_GOAL := help
+.PHONY: help setup lint test check
+
+help: ## What you can run here
+	@awk -F ':.*## ' '/^[a-z-]+:.*## / { printf "make %-8s %s\n", $$1, $$2 }' Makefile
+
+setup: ## Get ready from a clean checkout
+	python3 -m venv .venv
+	.venv/bin/python -m pip install --quiet -r requirements-dev.txt
+
+lint: ## Style and obvious mistakes
+	.venv/bin/python -m ruff check .
+
+test: ## The tests
+	.venv/bin/python -m unittest discover -s tests
+
+check: lint test ## Everything CI runs through make
+```
+
+- `setup` must work from a clean checkout, on a person's computer as well as in CI.
+- A repository with nothing to lint or test yet says so in that target and succeeds.
+- List every target in `.PHONY`. Without it, a file or folder called `test` stops `make test`
+  from running, and it still succeeds.
+
+## 2. `.github/workflows/ci.yml`
+
+Copy this, and use the commit of the [newest release](https://github.com/The-Beamish-Society/.github/releases/latest).
+
+```yaml
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    uses: The-Beamish-Society/.github/.github/workflows/check.yml@<40-character commit>  # v1.0.0
+    with:
+      checks: '["lint", "test"]'
+      python: '["3.11", "3.14"]'
+```
+
+- `checks` must hold `lint` and `test`. Every other word is a Makefile target of that name.
+- `python` is optional. `test` runs on every version, and the rest run on the last.
+- `node` (one version) and `timeout-minutes` (20 unless you say otherwise) are optional.
+- Keep the job's name, `check`. The rule looks for `check / required`.
+- `check / workflows` is added by itself. It reads the repository's workflow files for
+  mistakes (actionlint) and security problems (zizmor).
+- The shared workflow takes no secrets. A check that needs one keeps its own workflow file,
+  and that repository's rule requires it as well.
+
+Add `github-actions` to `.github/dependabot.yml`, so that new versions of the shared workflow
+arrive as pull requests.
+
+## 3. The layers that fit
+
+| Word | What a pass proves |
+|---|---|
+| `package` | It builds, installs into a clean environment without the source, and starts |
+| `image` | The Docker image builds and passes a basic check. Nothing is published |
+| `web` | The production build works and the page loads |
+
+A layer should test what people will receive, not the source tree.
+
+Slow checks, such as mutation testing, go in a target called `deep`. It runs from its own
+`.github/workflows/deep.yml`, nightly and by hand, with `checks: '["deep"]'`.
+
+## 4. Files
+
+A README that says what the repository is, its status, and that `make check` verifies it. A
+LICENSE, if it is public. The security, contributing and conduct pages come from here, unless
+the repository is outside The Beamish Society or needs its own.
+
+## 5. Settings
+
+- `main` changes only through a pull request with `check / required` green, from GitHub
+  Actions. No force push, no deletion, and nobody is exempt.
+- Merged branches are deleted.
+- Workflow tokens are read-only, and Actions must be pinned to a full commit.
+- Dependency alerts are on. A public repository also has secret scanning, push protection and
+  private vulnerability reports.
+
+`make audit`, here, shows what is missing. Use a sign-in that owns the organization, or it
+will say "could not see" for some of them.
+
+## Releases
+
+Add `version` (prints the version, and nothing else) and `dist` (writes the files to publish
+into a new `dist/`) to the Makefile, and `.github/workflows/publish.yml`:
+
+```yaml
+name: publish
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    permissions:
+      contents: write
+      checks: read
+    uses: The-Beamish-Society/.github/.github/workflows/release.yml@<40-character commit>  # v1.0.0
+    with:
+      python: "3.11"
+```
+
+A tag `v1.2.3` is refused unless the version is 1.2.3, the commit is on the main branch and
+passed `check / required`, and nothing is published under that tag. A published file is never
+replaced: release a new version instead.

@@ -35,6 +35,7 @@ def good(**changes):
     facts = {"name": "o/r", "public": True, "inherits_pages": False, "newest": PIN,
              "rules": rules(), "bypass": {7: []}, "token": "read", "pinned_actions": True,
              "alerts": True, "secret_scanning": True, "push_protection": True,
+             "private_reports": True,
              "delete_branch": True, "ci": CI, "makefile": "check:", "readme": "r",
              "license": "l", "security": "s", "deep": None, "has_deep": False}
     facts.update(changes)
@@ -51,8 +52,8 @@ class TestJudge(unittest.TestCase):
 
     def test_what_cannot_be_seen_is_never_ok(self):
         seen = ("rules", "bypass", "token", "pinned_actions", "alerts", "secret_scanning",
-                "push_protection", "delete_branch", "ci", "makefile", "readme", "license",
-                "security", "newest")
+                "push_protection", "private_reports", "delete_branch", "ci", "makefile", "readme",
+                "license", "security", "newest")
         for fact in seen:
             with self.subTest(fact=fact):
                 got = said(good(**{fact: None}))
@@ -71,6 +72,7 @@ class TestJudge(unittest.TestCase):
                 {"bypass": {7: [{"actor_type": "OrganizationAdmin"}]}},
                 {"token": "write"}, {"pinned_actions": False}, {"alerts": False},
                 {"secret_scanning": False}, {"push_protection": False}, {"delete_branch": False},
+                {"private_reports": False},
                 {"ci": ""}, {"makefile": ""}, {"readme": ""}, {"license": ""}, {"security": ""}):
             with self.subTest(changes=changes):
                 got = said(good(**changes))
