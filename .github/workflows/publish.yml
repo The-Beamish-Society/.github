@@ -1,0 +1,15 @@
+name: publish
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    permissions:
+      contents: write
+      checks: read
+    uses: ./.github/workflows/release.yml

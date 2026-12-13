@@ -26,7 +26,7 @@ def steps(workflow):
 
 class TestEveryWorkflow(unittest.TestCase):
     def test_there_are_workflows(self):
-        self.assertLessEqual({"check.yml", "ci.yml"}, set(every_workflow()))
+        self.assertLessEqual({"check.yml", "ci.yml", "release.yml"}, set(every_workflow()))
 
     def test_everything_used_is_pinned(self):
         for name, workflow in every_workflow().items():
@@ -98,6 +98,29 @@ class TestTheSharedCheck(unittest.TestCase):
                 self.assertEqual(1, len(own))
                 self.assertEqual("${{ job.workflow_repository }}", own[0]["repository"])
                 self.assertEqual("${{ job.workflow_sha }}", own[0]["ref"])
+
+
+class TestTheRelease(unittest.TestCase):
+    def setUp(self):
+        self.jobs = load("release.yml")["jobs"]
+
+    def test_only_publish_can_write(self):
+        self.assertEqual({"contents": "read"}, load("release.yml")["permissions"])
+        self.assertEqual({"contents": "read", "checks": "read"}, self.jobs["build"]["permissions"])
+        self.assertEqual({"contents": "write"}, self.jobs["publish"]["permissions"])
+
+    def test_publish_runs_no_code_from_the_repository(self):
+        publish = self.jobs["publish"]
+        self.assertEqual("build", publish["needs"])
+        self.assertNotIn("checkout", str(publish))
+        self.assertNotIn("make ", " ".join(step.get("run", "") for step in publish["steps"]))
+
+    def test_a_published_file_is_never_replaced(self):
+        for path in WORKFLOWS.glob("*.yml"):
+            text = path.read_text(encoding="utf-8")
+            for words in ("--clobber", "gh release upload", "gh release edit"):
+                with self.subTest(path=path.name, words=words):
+                    self.assertNotIn(words, text)
 
 
 if __name__ == "__main__":
