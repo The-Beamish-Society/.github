@@ -51,7 +51,7 @@ def good(**changes):
              "alerts": True, "secret_scanning": True, "push_protection": True,
              "private_reports": True,
              "delete_branch": True, "ci": CI, "makefile": "check:", "readme": "r",
-             "license": "l", "security": "s", "deep_file": "", "deep": None}
+             "license": "l", "security": "s", "agents": "a", "deep_file": "", "deep": None}
     facts.update(changes)
     return facts
 
@@ -67,7 +67,7 @@ class TestJudge(unittest.TestCase):
     def test_what_cannot_be_seen_is_never_ok(self):
         seen = ("rules", "bypass", "token", "pinned_actions", "alerts", "secret_scanning",
                 "push_protection", "private_reports", "delete_branch", "ci", "makefile", "readme",
-                "license", "security", "newest")
+                "license", "security", "agents", "newest")
         for fact in seen:
             with self.subTest(fact=fact):
                 got = said(good(**{fact: None}))
@@ -87,7 +87,8 @@ class TestJudge(unittest.TestCase):
                 {"token": "write"}, {"pinned_actions": False}, {"alerts": False},
                 {"secret_scanning": False}, {"push_protection": False}, {"delete_branch": False},
                 {"private_reports": False},
-                {"ci": ""}, {"makefile": ""}, {"readme": ""}, {"license": ""}, {"security": ""}):
+                {"ci": ""}, {"makefile": ""}, {"readme": ""}, {"license": ""}, {"security": ""},
+                {"agents": ""}):
             with self.subTest(changes=changes):
                 got = said(good(**changes))
                 self.assertTrue([line for line in got.values() if line.startswith("missing")], got)
@@ -152,6 +153,12 @@ class TestJudge(unittest.TestCase):
                         rules=rules()[:3], alerts=False))
         self.assertEqual({"ok"}, set(got.values()))
         self.assertNotIn("CI file", got)
+        self.assertNotIn("AGENTS.md", got)
+
+    def test_agents_md_is_asked_for(self):
+        self.assertEqual("ok", said(good())["AGENTS.md"])
+        self.assertEqual("missing: no AGENTS.md", said(good(agents=""))["AGENTS.md"])
+        self.assertEqual("could not see", said(good(agents=None))["AGENTS.md"])
 
 
 class TestReading(unittest.TestCase):

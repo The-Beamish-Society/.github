@@ -135,6 +135,7 @@ def judge(facts):
         ("README", _said(facts["readme"], "no README")),
         ("security page", OK if facts["inherits_pages"] else
          _said(facts["security"], "no SECURITY.md")),
+        ("AGENTS.md", _said(facts["agents"], "no AGENTS.md")),
         ("read-only token", _said(None if facts["token"] is None else facts["token"] == "read",
                                   "workflows may write by default")),
         ("pinned Actions", _said(facts["pinned_actions"], "not required")),
@@ -218,6 +219,7 @@ def read(repo, newest):
         "readme": _file(name, "README.md", "README"),
         "license": _file(name, "LICENSE", "LICENSE.md"),
         "security": _file(name, "SECURITY.md", ".github/SECURITY.md", "docs/SECURITY.md"),
+        "agents": _file(name, "AGENTS.md"),
         "deep_file": deep,
         "deep": "%s, %s" % (last[0]["created_at"][:10], last[0]["conclusion"]) if last else None}
 

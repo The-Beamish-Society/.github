@@ -105,6 +105,14 @@ A README that says what the repository is, its status, and that `make check` ver
 LICENSE, if it is public. The security, contributing and conduct pages come from here, unless
 the repository is outside The Beamish Society or needs its own.
 
+An `AGENTS.md`, tracked, for any agent that works on the repository: what it is, that
+`make setup` then `make check` is the one gate, how a change lands (a pull request, the
+required check, who merges), and the repository's own hard rules. It is public and short: no
+secrets, private project names or anything a reader of the repository should not see. Private
+notes stay in files git ignores. Claude Code reads `CLAUDE.md`, so a repository that wants it
+adds a `CLAUDE.md` holding the one line `@AGENTS.md`. [AGENTS-template.md](AGENTS-template.md)
+is a starting point.
+
 ## 5. Settings
 
 - `main` changes only through a pull request with `check / required` green, from GitHub
