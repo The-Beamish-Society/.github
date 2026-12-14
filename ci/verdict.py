@@ -3,7 +3,7 @@
 import json
 import os
 
-JOBS = ("list", "run", "workflows")
+JOBS = ("list", "run", "sealed", "workflows")
 
 
 def problems(needs):
