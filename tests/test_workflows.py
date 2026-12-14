@@ -83,8 +83,8 @@ class TestTheSharedCheck(unittest.TestCase):
     def test_required_always_runs_and_sees_every_other_job(self):
         required = self.jobs["required"]
         self.assertEqual("always()", re.sub(r"^\$\{\{\s*|\s*\}\}$", "", required["if"]))
-        self.assertEqual({"list", "run", "workflows"}, set(required["needs"]))
-        self.assertEqual({"list", "run", "workflows", "required"}, set(self.jobs))
+        self.assertEqual({"list", "run", "sealed", "workflows"}, set(required["needs"]))
+        self.assertEqual({"list", "run", "sealed", "workflows", "required"}, set(self.jobs))
         self.assertNotIn("name", required)
 
     def test_nothing_is_allowed_to_fail_quietly(self):
@@ -94,7 +94,7 @@ class TestTheSharedCheck(unittest.TestCase):
         self.assertEqual("false", self.jobs["run"]["strategy"]["fail-fast"])
 
     def test_its_scripts_come_from_its_own_commit(self):
-        for job in ("list", "workflows", "required"):
+        for job in ("list", "sealed", "workflows", "required"):
             with self.subTest(job=job):
                 own = [step["with"] for step in self.jobs[job]["steps"]
                        if "workflow_sha" in str(step.get("with"))]
@@ -119,6 +119,15 @@ class TestTheDecidingSteps(unittest.TestCase):
             {"CHECKS": "${{ inputs.checks }}", "PYTHON": "${{ inputs.python }}"}),
         ("check.yml", "run", "make setup"): ("make setup", None),
         ("check.yml", "run", "Run the check"): ('make "$CHECK"', {"CHECK": "${{ matrix.check }}"}),
+        ("check.yml", "sealed", "Frozen files must be as they were"): (
+            'python3 -I ../shared/ci/sealed.py --base "$BEFORE" --ref "$REF" '
+            '--pr-head "$PR_HEAD" --pr-base "$PR_BASE" --default-ref "$DEFAULT_REF"', {
+                "BEFORE": "${{ github.event.before }}",
+                "PR_HEAD": "${{ github.event.pull_request.head.sha }}",
+                "PR_BASE": "${{ github.event.pull_request.base.sha }}",
+                "REF": "${{ github.ref }}",
+                "DEFAULT_REF": ("refs/remotes/origin/${{ github.event.repository.default_branch"
+                                " || github.ref_name }}")}),
         ("check.yml", "workflows", "Look for mistakes (actionlint)"): ("actionlint", None),
         ("check.yml", "workflows", "Look for security problems (zizmor)"): (
             "zizmor --offline --min-severity medium .github/workflows/", None),
@@ -157,11 +166,15 @@ class TestTheDecidingSteps(unittest.TestCase):
     def test_the_matrix_and_the_output_are_joined(self):
         jobs = load("check.yml")["jobs"]
         self.assertEqual({"matrix": "${{ steps.plan.outputs.matrix }}"}, jobs["list"]["outputs"])
+        self.assertNotIn("if", jobs["sealed"])
+        self.assertEqual("list", jobs["sealed"]["needs"])
+        history = step("check.yml", "sealed", "Get the code, with its history")["with"]
+        self.assertEqual("0", history["fetch-depth"])
         self.assertEqual({"include": "${{ fromJSON(needs.list.outputs.matrix) }}"},
                          jobs["run"]["strategy"]["matrix"])
         self.assertEqual("plan", step("check.yml", "list", "Read the list")["id"])
         self.assertEqual("${{ matrix.label }}", jobs["run"]["name"])
-        for job in ("list", "run", "workflows"):
+        for job in ("list", "run", "sealed", "workflows"):
             self.assertNotIn("if", jobs[job])
 
     def test_the_order(self):

@@ -92,8 +92,44 @@ required check.
 | `package` | It builds, installs into a clean environment without the source, and starts |
 | `image` | The Docker image builds and passes a basic check. Nothing is published |
 | `web` | The production build works and the page loads |
+| `sealed` | Frozen evidence is exactly as it was |
 
 A layer should test what people will receive, not the source tree.
+
+`sealed` is the one word that does not run your Makefile. The shared workflow runs its own
+`ci/sealed.py`, from the commit you pin, in a job of its own (`check / sealed`), for every
+repository. Sealing is a property of the base, not of any workflow file: every `*.sha256` or
+`SHA256SUMS` list on the base is sealed, so a pull request has no word to drop. A repository
+with no lists passes. List `sealed` in `checks` to say that you rely on it. It compares the
+change's commit with a base it has proved, by git object, never the files on disk:
+- Every list on the base is sealed, with every file it names that is in the repository. A
+  name is read from the list's folder and from the repository root; both are sealed when both
+  exist.
+- A sealed file or list that changed, moved, went missing or became a link fails, even when a
+  file and its list change together.
+- New files and new lists are allowed, but a new list must verify.
+- A list on the base that cannot be checked fails by name, unless the base's
+  `.github/sealed-exceptions.txt` names it (one path a line, `#` for a comment). Only the
+  base's copy counts, and an exception never lets a sealed file change.
+
+A list's lines may be GNU (`<hash>  name`, `\` for an escaped name) or BSD (`SHA256 (name) =
+<hash>`). A line that cannot be read, an unknown escape, a name that is a link, or a missing
+name with a backslash or a control character fails even on an excepted list.
+
+The base: for a pull request, GitHub's merge parent, once the merge is shown to be that pull
+request's. For a push to the default branch, the commit before it, once it is behind the push
+(a rewritten history fails); its own first push is compared with nothing, so every list in it
+must verify. For a push to any other branch, and where the event gives no base (a manual or
+scheduled run, a merge queue), where the commit meets the default branch. A pull request into
+a branch other than the default one is compared with that branch, so only the pull request
+into the default branch, and the push to it, prove the default branch keeps its seals.
+
+One limit no script can close: a pull request can edit its own workflow file (pin an older
+shared version, or replace the job that reports `check / required`), and GitHub reads the
+required check from the pull request's own workflow. A repository that relies on `sealed`
+needs a person to review every change under `.github/workflows/` before it merges.
+
+For people, `make sealed` can run the same file: `python3 -I sealed.py --base origin/main`.
 
 Slow checks, such as mutation testing, go in a target called `deep`. It runs from its own
 `.github/workflows/deep.yml`, nightly and by hand, with `checks: '["deep"]'`. Call that job

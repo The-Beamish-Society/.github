@@ -2,7 +2,8 @@
 #
 #   checks: '["lint", "test", "package"]'
 #
-# Each word runs as `make <word>`. The one name to require is `check / required`.
+# Each word runs as `make <word>`. The `sealed` job runs for every caller, from this
+# repository's own pinned ci/sealed.py. The one name to require is `check / required`.
 name: check
 
 on:
@@ -98,6 +99,45 @@ jobs:
           CHECK: ${{ matrix.check }}
         run: make "$CHECK"
 
+  sealed:
+    # Frozen evidence, checked by this workflow's own pinned script against the base commit,
+    # never through the repository's Makefile. It runs for every repository: every checksum list
+    # on the base is sealed, whatever any workflow file says, so a pull request has nothing to
+    # drop. A base with no lists passes.
+    needs: list
+    runs-on: ubuntu-24.04
+    timeout-minutes: ${{ inputs.timeout-minutes }}
+    steps:
+      - name: Get the code, with its history
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: code
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Get the shared scripts
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: shared
+          persist-credentials: false
+      - name: Frozen files must be as they were
+        working-directory: code
+        env:
+          # A pull request's checkout is GitHub's merge commit; the script checks that before it
+          # uses the merge's first parent as the base. A push compares with the commit before it.
+          BEFORE: ${{ github.event.before }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          REF: ${{ github.ref }}
+          # Where the event gives no base, or the push is not to the default branch, the base is
+          # where HEAD meets the default branch. A scheduled run carries no repository details,
+          # and runs on the default branch.
+          DEFAULT_REF: refs/remotes/origin/${{ github.event.repository.default_branch || github.ref_name }}
+        run: >-
+          python3 -I ../shared/ci/sealed.py --base "$BEFORE" --ref "$REF"
+          --pr-head "$PR_HEAD" --pr-base "$PR_BASE" --default-ref "$DEFAULT_REF"
+
   workflows:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -128,7 +168,7 @@ jobs:
         run: zizmor --offline --min-severity medium .github/workflows/
 
   required:
-    needs: [list, run, workflows]
+    needs: [list, run, sealed, workflows]
     if: ${{ always() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5

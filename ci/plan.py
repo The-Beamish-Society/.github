@@ -12,6 +12,8 @@ WORD = re.compile(r"[a-z][a-z0-9-]*")
 PYTHON = re.compile(r"3\.[0-9]+")
 MINIMUM = ("lint", "test")
 ALONE = "deep"
+#: Runs in its own job, from the shared commit, never through the repository's Makefile.
+SHARED = "sealed"
 #: Names that mean something else, on the pull request page or in the Makefile.
 RESERVED = frozenset(("list", "workflows", "required", "help", "setup", "check", "version", "dist"))
 
@@ -49,6 +51,8 @@ def build(checks, python):
     last = versions[-1] if versions else ""
     jobs = []
     for word in words:
+        if word == SHARED:
+            continue
         if word == "test" and len(versions) > 1:
             jobs += [{"check": word, "label": "test (%s)" % version, "python": version}
                      for version in versions]
@@ -59,12 +63,16 @@ def build(checks, python):
 
 def main():
     try:
-        jobs = build(os.environ.get("CHECKS", ""), os.environ.get("PYTHON", ""))
+        checks = os.environ.get("CHECKS", "")
+        jobs = build(checks, os.environ.get("PYTHON", ""))
+        sealed = SHARED in json.loads(checks)
     except ValueError as problem:
         print("::error::" + " ".join(str(problem).split()))
         return 1
     with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
         output.write("matrix=%s\n" % json.dumps(jobs))
+    if sealed:
+        print("sealed, from the shared commit")
     for job in jobs:
         print("make %s%s" % (job["check"], " on Python " + job["python"] if job["python"] else ""))
     return 0

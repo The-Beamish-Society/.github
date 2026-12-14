@@ -68,6 +68,15 @@ class TestCommand(unittest.TestCase):
         self.assertEqual('matrix=[{"check": "lint", "label": "lint", "python": ""}, '
                          '{"check": "test", "label": "test", "python": ""}]\n', written)
 
+    def test_sealed_runs_in_its_own_job_not_through_make(self):
+        code, said, written = self._run('["lint", "test", "sealed"]')
+        self.assertEqual(0, code)
+        self.assertEqual('matrix=[{"check": "lint", "label": "lint", "python": ""}, '
+                         '{"check": "test", "label": "test", "python": ""}]\n', written)
+        self.assertIn("sealed, from the shared commit", said)
+        self.assertEqual(["lint", "test"],
+                         [job["check"] for job in plan.build('["lint", "test", "sealed"]', "[]")])
+
     def test_a_refusal_is_one_error_line_and_writes_nothing(self):
         code, said, written = self._run('["lint", "test", "a\\nb"]')
         self.assertEqual(1, code)

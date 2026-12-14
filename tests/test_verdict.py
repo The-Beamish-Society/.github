@@ -8,9 +8,12 @@ from unittest import mock
 from ci import verdict
 
 
-def needs(**results):
-    """What GitHub's toJSON(needs) gives."""
-    return json.dumps({job: {"result": result, "outputs": {}} for job, result in results.items()})
+def needs(sealed="success", **results):
+    """What GitHub's toJSON(needs) gives. `sealed`: the sealed job's result (None: absent)."""
+    found = {job: {"result": result, "outputs": {}} for job, result in results.items()}
+    if sealed is not None:
+        found["sealed"] = {"result": sealed, "outputs": {}}
+    return json.dumps(found)
 
 
 class TestProblems(unittest.TestCase):
@@ -24,6 +27,15 @@ class TestProblems(unittest.TestCase):
                     found = verdict.problems(needs(**results))
                     self.assertEqual(1, len(found))
                     self.assertIn(job, found[0])
+
+    def test_sealed_always_runs_and_must_pass(self):
+        ok = {"list": "success", "run": "success", "workflows": "success"}
+        self.assertEqual([], verdict.problems(needs(sealed="success", **ok)))
+        for result in ("skipped", "failure", "cancelled", None):
+            with self.subTest(result=result):
+                got = verdict.problems(needs(sealed=result, **ok))
+                self.assertEqual(1, len(got), got)
+                self.assertIn("sealed", got[0])
 
     def test_a_missing_job_or_unreadable_text_fails(self):
         for text in ("", "{}", "[]", "null", "not json", '{"list": 1}',
