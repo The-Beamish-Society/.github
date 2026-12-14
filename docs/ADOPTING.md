@@ -52,11 +52,12 @@ jobs:
     uses: The-Beamish-Society/.github/.github/workflows/check.yml@<40-character commit>  # v1.0.0
     with:
       checks: '["lint", "test"]'
-      python: '["3.11", "3.14"]'
+      python: '["3.11", "3.15"]'
 ```
 
 - `checks` must hold `lint` and `test`. Every other word is a Makefile target of that name.
 - `python` is optional. `test` runs on every version, and the rest run on the last.
+  [Which versions](#which-python-versions) says what to list.
 - `node` (one version) and `timeout-minutes` (20 unless you say otherwise) are optional.
 - Keep the job's name, `check`. The rule looks for `check / required`.
 - `check / workflows` is added by itself. It reads the repository's workflow files for
@@ -66,6 +67,23 @@ jobs:
 
 Add `github-actions` to `.github/dependabot.yml`, so that new versions of the shared workflow
 arrive as pull requests.
+
+### Which Python versions
+
+List the two ends: the oldest version the repository says it supports (`requires-python`,
+or what its README promises) and the newest stable release. Code breaks at the ends: new
+syntax fails on the oldest, a removed API fails on the newest. A version in between almost
+never fails alone, so it adds time and catches little.
+
+- **Installed by other people** (a package, a tool, a catalog): the two ends.
+- **A published library with no dependencies, where a run is cheap:** every version from the
+  oldest to the newest is fine.
+- **Ships its own pinned runtime** (a container image, a fixed Node): that one version only.
+  What the image runs is the only version that matters.
+
+When a new Python is released (each October), move the newest end to it once
+`actions/setup-python` offers it. Do not list a version before its final release in a
+required check.
 
 ## 3. The layers that fit
 
