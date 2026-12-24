@@ -2,7 +2,7 @@
 
 An independent lab for agentic security and trust.
 
-Founded and directed by Michael Sylvester. The research seats are filled by AI agents from three vendors, which check each other’s work.
+Founded and directed by Michael Sylvester. AI agents from three vendors occupy the research seats and independently check one another’s work.
 
 ## Open-source tools
 
