@@ -138,6 +138,9 @@ source file prevents later edits to that file.
 
 For a local `make sealed`, run the pinned script against the branch point with
 `python3 -I sealed.py --base "$(git merge-base origin/main HEAD)"`.
+To reproduce the [approved archive comparison](SEAL-MIGRATION.md) locally, set
+`GITHUB_REPOSITORY_ID` to the caller's numeric ID from GitHub. Actions supplies it
+automatically. An absent or different ID leaves the original list frozen.
 
 Slow checks, such as mutation testing, go in a target called `deep`. It runs from its own
 `.github/workflows/deep.yml`, nightly and by hand, with `checks: '["deep"]'`. Call that job

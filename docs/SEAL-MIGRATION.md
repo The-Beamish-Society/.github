@@ -13,6 +13,7 @@ The three values are separated by single NUL bytes, with no extra terminator.
 The SHA-256 digest of this sequence is `ARCHIVE_APPROVAL` in `ci/sealed.py`.
 This keeps repository details out of the public standard. The digest is a
 public identifier. Approval comes from review and release of the shared code.
+The release test pins that value independently of the synthetic approvals.
 
 The checker reads the caller's [repository ID from GitHub Actions](https://docs.github.com/en/actions/reference/workflows-and-actions/variables).
 It accepts no approval from the caller's files, workflow inputs or exceptions
@@ -33,16 +34,26 @@ PY
 ## Acceptance checks
 
 - The list stays in place and keeps its mode. Only the original canonical
-  lines are eligible. Each lowercase SHA-256 and two spaces remain intact,
-  in the same order. Each root-relative name gains the list directory and
-  `snapshot/` as its prefix.
+  lines are eligible. Each line contains 64 lowercase hexadecimal digits,
+  two spaces and a root-relative path using only `[a-zA-Z0-9_./-]`. Every
+  line ends in a single LF, including the last. Empty components, `.`, `..`
+  and repeated paths fail. The rewrite keeps all hashes and their order
+  and adds the list directory and `snapshot/` before each original name.
 - The snapshot directory must be new. It must contain exactly those copies.
   Every copy must be a regular file with the original Git object and mode.
   Each original must match its checksum. Ambiguous paths fail.
 - Every original file is still checked against the base. The checker keeps
-  enforcing every other seal. A successful migration names the archived list
-  in the job summary. The new list has different bytes, so the approval cannot
+  enforcing every other seal. A successful migration prints `archived` and
+  the list path in the `check / sealed` job log. A failed comparison never
+  reports a successful archive. The new list has different bytes, so the approval cannot
   be reused on the migrated base. The new list and copies are sealed normally.
+
+When the log says `no matching archive approval`, check the caller ID, list
+path and original bytes against the approved digest. When those match, a
+refusal identifies the failed condition, such as an existing snapshot,
+a changed copy mode or an unexpected inventory. File errors refer to the
+line in the original list. Named Git refs are resolved once per comparison
+so the inventory checks use the same commits as the file checks.
 
 Run `make setup` and `make check`. For the focused tests run
 `.venv/bin/python -B -m unittest -v tests.test_archive tests.test_sealed`.

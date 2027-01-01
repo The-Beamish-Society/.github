@@ -231,58 +231,79 @@ def _exceptions(root, tree, base_lists, path):
     return names, stale
 
 
-def _approved_archive(root, base, head, tree, now, path, data):
-    """Allow only the approved list's exact, lossless transition to snapshot/."""
+def _archive_refusal(root, base, head, tree, now, path, data):
+    """Return None only for the approved, lossless transition. Otherwise explain the failure."""
     caller = os.environ.get("GITHUB_REPOSITORY_ID", "")
+    # A missing or malformed Actions identity must never qualify, even in a test fixture.
     if not re.fullmatch(r"[1-9][0-9]*", caller):
-        return False
+        return "no matching archive approval"
     identity = caller.encode() + b"\0" + os.fsencode(path) + b"\0" + data
     if hashlib.sha256(identity).hexdigest() != ARCHIVE_APPROVAL:
-        return False
+        return "no matching archive approval"
     mode = tree[path][0]
-    if mode not in REGULAR or path not in now or now[path][0] != mode:
-        return False
+    if path not in now:
+        return "missing list"
+    # A link has a blob too. Equal bytes alone do not establish a regular file.
+    if mode not in REGULAR or now[path][0] != mode:
+        return "list mode changed or not a regular file"
     folder = posixpath.join(posixpath.dirname(path), "snapshot")
     if _git(root, "ls-tree", "-z", base, "--", folder):
-        return False
+        return "snapshot already exists on the base"
 
     copies = set()
     expected = bytearray()
-    for line in data.splitlines(keepends=True):
+    for number, line in enumerate(data.splitlines(keepends=True), 1):
         match = re.fullmatch(rb"([0-9a-f]{64})  ([a-zA-Z0-9_./-]+)\n", line)
         if not match:
-            return False
+            return "noncanonical original at line %d" % number
         checksum, name = match[1], match[2].decode("ascii")
         copy = folder + "/" + name
-        if (any(part in ("", ".", "..") for part in name.split("/"))
-                or copy in copies or _resolve(path, name, tree) != [name]
-                or _resolve(path, copy, now) != [copy]):
-            return False
+        # Reject aliases before normalisation can turn them into eligible paths.
+        if any(part in ("", ".", "..") for part in name.split("/")) or copy in copies:
+            return "invalid or duplicate original path at line %d" % number
+        if _resolve(path, name, tree) != [name]:
+            return "missing or ambiguous original at line %d" % number
+        if _resolve(path, copy, now) != [copy]:
+            return "missing or ambiguous copy at line %d" % number
         original = tree[name]
-        if (original[0] not in REGULAR or now[copy] != original
-                or hashlib.sha256(_blob(root, original[1])).hexdigest().encode() != checksum):
-            return False
+        # Report the original's type here as well as in the ordinary seal check.
+        if original[0] not in REGULAR:
+            return "original is not a regular file at line %d" % number
+        if now[copy][0] != original[0]:
+            return "copy mode differs at line %d" % number
+        if now[copy][1] != original[1]:
+            return "copy contents differ at line %d" % number
+        if hashlib.sha256(_blob(root, original[1])).hexdigest().encode() != checksum:
+            return "original checksum mismatch at line %d" % number
         copies.add(copy)
         expected.extend(checksum + b"  " + os.fsencode(copy) + b"\n")
 
-    # Include gitlinks in the inventory, even though _tree only returns blobs.
+    # Include gitlinks in the inventory. An empty list cannot authorise an archive.
     paths = _git(root, "ls-tree", "-rz", "--name-only", head, "--", folder)
-    return (bool(copies) and set(paths.split("\0")[:-1]) == copies
-            and _blob(root, now[path][1]) == expected)
+    if not copies or set(paths.split("\0")[:-1]) != copies:
+        return "snapshot inventory differs from the original list"
+    if _blob(root, now[path][1]) != expected:
+        return "expected the exact list rewrite"
+    return None
+
+
+def _revision(root, name, rev):
+    """Resolve a moving ref once, so the inventory and blob checks see the same commit."""
+    if rev == EMPTY_TREE and name == "base":
+        return rev
+    if not rev or not re.fullmatch(r"[0-9a-zA-Z_./^~-]+", rev):
+        raise UsageError("no %s commit given" % name)
+    if re.fullmatch(r"0+", rev):
+        raise UsageError("the %s is all zeros: a branch's first push has nothing to compare "
+                         "with" % name)
+    return _git(root, "rev-parse", "--verify", "--end-of-options", rev + "^{commit}").strip()
 
 
 def check(root, base, head="HEAD", exceptions_path=EXCEPTIONS):
     """(problems, summary): the commit `head` against `base`. Raises UsageError when either
     cannot be read. A base with no checksum lists has nothing sealed, and passes."""
-    for name, rev in (("base", base), ("head", head)):
-        if rev == EMPTY_TREE and name == "base":
-            continue
-        if not rev or not re.fullmatch(r"[0-9a-zA-Z_./^~-]+", rev):
-            raise UsageError("no %s commit given" % name)
-        if re.fullmatch(r"0+", rev):
-            raise UsageError("the %s is all zeros: a branch's first push has nothing to compare "
-                             "with" % name)
-        _git(root, "cat-file", "-e", rev + "^{commit}")
+    base = _revision(root, "base", base)
+    head = _revision(root, "head", head)
     tree = _tree(root, base)
     now = _tree(root, head)
     base_lists = sorted(path for path in tree if is_list(path))
@@ -292,10 +313,12 @@ def check(root, base, head="HEAD", exceptions_path=EXCEPTIONS):
         mode, oid = tree[list_path]
         data = _blob(root, oid)
         why = _as_it_was(now, list_path, mode, oid)
-        if why and _approved_archive(root, base, head, tree, now, list_path, data):
-            archived.append(list_path)
-        elif why:
-            problems.append("%s: a sealed checksum list %s" % (list_path, why))
+        if why:
+            refusal = _archive_refusal(root, base, head, tree, now, list_path, data)
+            if refusal is None:
+                archived.append(list_path)
+            else:
+                problems.append("%s: a sealed checksum list %s (%s)" % (list_path, why, refusal))
         entries, bad = _entries(data)
         # Never excused: a line that cannot be read may name a file that would go unsealed, and
         # a link seals only itself, not what it points to.
