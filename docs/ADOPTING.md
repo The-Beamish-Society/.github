@@ -106,7 +106,9 @@ change's commit with a base it has proved, by git object, never the files on dis
   name is read from the list's folder and from the repository root; both are sealed when both
   exist.
 - A sealed file or list that changed, moved, went missing or became a link fails, even when a
-  file and its list change together.
+  file and its list change together. The [one approved archive migration](SEAL-MIGRATION.md)
+  can change one specific list to point at byte-identical copies. Every source file remains
+  frozen throughout that migration.
 - New files and new lists are allowed, but a new list must verify.
 - A list on the base that cannot be checked fails by name, unless the base's
   `.github/sealed-exceptions.txt` names it (one path a line, `#` for a comment). Only the
@@ -129,7 +131,16 @@ shared version, or replace the job that reports `check / required`), and GitHub 
 required check from the pull request's own workflow. A repository that relies on `sealed`
 needs a person to review every change under `.github/workflows/` before it merges.
 
-For people, `make sealed` can run the same file: `python3 -I sealed.py --base origin/main`.
+For historical trials, copy the measured inputs into a dedicated snapshot directory before
+creating the checksum list. Use repository-relative paths to the copies. Check that the
+names do not also resolve against the list's directory. A checksum list naming a live
+source file prevents later edits to that file.
+
+For a local `make sealed`, run the pinned script against the branch point with
+`python3 -I sealed.py --base "$(git merge-base origin/main HEAD)"`.
+To reproduce the [approved archive comparison](SEAL-MIGRATION.md) locally, set
+`GITHUB_REPOSITORY_ID` to the caller's numeric ID from GitHub. Actions supplies it
+automatically. An absent or different ID leaves the original list frozen.
 
 Slow checks, such as mutation testing, go in a target called `deep`. It runs from its own
 `.github/workflows/deep.yml`, nightly and by hand, with `checks: '["deep"]'`. Call that job
