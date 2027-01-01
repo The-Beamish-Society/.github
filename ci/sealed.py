@@ -9,7 +9,9 @@ file and its list were changed together. New files and new lists are allowed; a 
 must verify. A list on the base that cannot be checked (a named file not in the repository,
 an old mismatch, a line that is not a checksum) fails by name, unless the base's own
 exceptions list names it. Only the base's exceptions list counts, so a change cannot excuse
-itself, and an exception never lets a sealed file change.
+itself, and an exception never lets a sealed file change. A single independently
+approved source list may be repointed to exact copies in a new snapshot directory.
+The migration still checks every original file against the base.
 
 In CI the shared workflow runs this file from its own pinned commit, never the repository's
 copy. Standard library only. It only reads.
@@ -27,6 +29,9 @@ import subprocess
 import sys
 
 EXCEPTIONS = ".github/sealed-exceptions.txt"
+# The shared release approves one repository, list path and exact previous list.
+# See docs/SEAL-MIGRATION.md. There is no caller-supplied list of approvals.
+ARCHIVE_APPROVAL = "197f539f244222c3a4922f8fd13f130d9eeb7d6c14ced2265a7c739fd00d0337"
 LINE = re.compile(r"([0-9a-fA-F]{64}) [ *](.+)")
 BSD = re.compile(r"SHA256 \((.+)\) = ([0-9a-fA-F]{64})")
 LINK = "120000"
@@ -226,6 +231,46 @@ def _exceptions(root, tree, base_lists, path):
     return names, stale
 
 
+def _approved_archive(root, base, head, tree, now, path, data):
+    """Allow only the approved list's exact, lossless transition to snapshot/."""
+    caller = os.environ.get("GITHUB_REPOSITORY_ID", "")
+    if not re.fullmatch(r"[1-9][0-9]*", caller):
+        return False
+    identity = caller.encode() + b"\0" + os.fsencode(path) + b"\0" + data
+    if hashlib.sha256(identity).hexdigest() != ARCHIVE_APPROVAL:
+        return False
+    mode = tree[path][0]
+    if mode not in REGULAR or path not in now or now[path][0] != mode:
+        return False
+    folder = posixpath.join(posixpath.dirname(path), "snapshot")
+    if _git(root, "ls-tree", "-z", base, "--", folder):
+        return False
+
+    copies = set()
+    expected = bytearray()
+    for line in data.splitlines(keepends=True):
+        match = re.fullmatch(rb"([0-9a-f]{64})  ([a-zA-Z0-9_./-]+)\n", line)
+        if not match:
+            return False
+        checksum, name = match[1], match[2].decode("ascii")
+        copy = folder + "/" + name
+        if (any(part in ("", ".", "..") for part in name.split("/"))
+                or copy in copies or _resolve(path, name, tree) != [name]
+                or _resolve(path, copy, now) != [copy]):
+            return False
+        original = tree[name]
+        if (original[0] not in REGULAR or now[copy] != original
+                or hashlib.sha256(_blob(root, original[1])).hexdigest().encode() != checksum):
+            return False
+        copies.add(copy)
+        expected.extend(checksum + b"  " + os.fsencode(copy) + b"\n")
+
+    # Include gitlinks in the inventory, even though _tree only returns blobs.
+    paths = _git(root, "ls-tree", "-rz", "--name-only", head, "--", folder)
+    return (bool(copies) and set(paths.split("\0")[:-1]) == copies
+            and _blob(root, now[path][1]) == expected)
+
+
 def check(root, base, head="HEAD", exceptions_path=EXCEPTIONS):
     """(problems, summary): the commit `head` against `base`. Raises UsageError when either
     cannot be read. A base with no checksum lists has nothing sealed, and passes."""
@@ -242,12 +287,14 @@ def check(root, base, head="HEAD", exceptions_path=EXCEPTIONS):
     now = _tree(root, head)
     base_lists = sorted(path for path in tree if is_list(path))
     excepted, problems = _exceptions(root, tree, set(base_lists), exceptions_path)
-    sealed_files, passed_over = set(), []
+    sealed_files, passed_over, archived = set(), [], []
     for list_path in base_lists:
         mode, oid = tree[list_path]
         data = _blob(root, oid)
         why = _as_it_was(now, list_path, mode, oid)
-        if why:
+        if why and _approved_archive(root, base, head, tree, now, list_path, data):
+            archived.append(list_path)
+        elif why:
             problems.append("%s: a sealed checksum list %s" % (list_path, why))
         entries, bad = _entries(data)
         # Never excused: a line that cannot be read may name a file that would go unsealed, and
@@ -309,6 +356,8 @@ def check(root, base, head="HEAD", exceptions_path=EXCEPTIONS):
                    len(sealed_files), "" if len(sealed_files) == 1 else "s",
                    len(new_lists), "" if len(new_lists) == 1 else "s",
                    ", ".join(passed_over) or "none"))
+    if archived and not problems:
+        summary += ". " + ", ".join("archived " + p for p in archived)
     return problems, summary
 
 
