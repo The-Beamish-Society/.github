@@ -16,6 +16,10 @@ Run `make setup` once, then `make check`. It runs what CI's required check runs,
 is ready only when it passes. `make help` lists the other words. <Anything `make check` does
 not cover, such as a slow check that runs only in CI, and how to run it.>
 
+When a suite or shard regularly takes 10 minutes or more in CI, split or rebalance it by
+measured test time. Unequal splits are fine. Limit each shard to 15 minutes, including
+fixtures and excluding `make setup`. A timeout fails the required check.
+
 ## How a change lands
 
 A pull request to `main`. <The required check's name>, and <who merges>. Nobody pushes to

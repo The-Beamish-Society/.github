@@ -68,6 +68,24 @@ jobs:
 Add `github-actions` to `.github/dependabot.yml`, so that new versions of the shared workflow
 arrive as pull requests.
 
+### When to split a test suite
+
+Treat an unsplit suite as one shard. Time each shard's test command in CI, including its
+fixtures. Compare runs on the same kind of runner and runtime version. Leave out queue
+time, checkout and `make setup`.
+
+- **10 minutes is the signal to split.** When a suite or shard regularly takes 10 minutes
+  or more, split it or redistribute its tests. Crossing 10 minutes alone never fails CI.
+- **15 minutes is the hard limit for each shard.** Give each shard a 15-minute timeout
+  and fail the required check if it times out, even once. The shared workflow's
+  `timeout-minutes` covers the whole job, including setup. It cannot enforce this limit
+  for individual shards.
+
+Use measured runtimes to leave room below 10 minutes. A 50/50 split is unnecessary.
+For example, moving a group of slow integration tests into a four-minute shard might
+leave eight minutes of unit tests. Keep the full suite covered exactly once per required
+configuration and require every shard to pass.
+
 ### Which Python versions
 
 List the two ends: the oldest version the repository says it supports (`requires-python`,
