@@ -16,6 +16,13 @@ Run `make setup` once, then `make check`. It runs what CI's required check runs,
 is ready only when it passes. `make help` lists the other words. <Anything `make check` does
 not cover, such as a slow check that runs only in CI, and how to run it.>
 
+Time each CI shard including fixtures. Exclude queue time, checkout and `make setup`.
+Compare runs on the same kind of runner and runtime version. When a suite or shard
+regularly takes 10 minutes or more, split or rebalance it. Unequal splits are fine.
+The 10-minute threshold is advisory. Set a 15-minute timeout per shard. A timeout fails
+the required check. Run every shard inside `make test`. Only `test` runs on every listed
+Python version.
+
 ## How a change lands
 
 A pull request to `main`. <The required check's name>, and <who merges>. Nobody pushes to

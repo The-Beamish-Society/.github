@@ -61,6 +61,44 @@ class TestTheGuide(unittest.TestCase):
 
 
 class TestThePages(unittest.TestCase):
+    def test_shard_policy_in_the_guide_and_copyable_agent_instructions(self):
+        guide, = re.findall(r"^### When to split a test suite\n(.*?)(?=^#{1,3} |\Z)",
+                            read("docs/ADOPTING.md"), re.M | re.S)
+        template, = re.findall(r"```markdown\n(.*?)\n```", read("docs/AGENTS-template.md"), re.S)
+        # Compare just the policy, ignoring wrapping. Checking isolated sentences
+        # let a contradictory exception slip in after the timeout rule.
+        timing = (
+            "Time each CI shard including fixtures. Exclude queue time, checkout and `make setup`. "
+            "Compare runs on the same kind of runner and runtime version. "
+            "When a suite or shard regularly takes 10 minutes or more, split or rebalance it. "
+            "Unequal splits are fine. The 10-minute threshold is advisory. "
+            "Set a 15-minute timeout per shard. A timeout fails the required check."
+        )
+        matrix = (
+            "Run every shard inside `make test`. Only `test` runs on every listed Python version."
+        )
+        expected = (
+            f"Treat an unsplit suite as one shard. {timing} "
+            "Use measured runtimes to leave room below 10 minutes. Moving slow integration tests "
+            "into a four-minute shard might leave eight minutes of unit tests. "
+            f"{matrix} "
+            "Adding `test-integration` to `checks` would run it only on the last version. "
+            "Run the full suite exactly once per required configuration. "
+            "Have `make test` fail if any shard fails or goes missing. "
+            "The shared workflow's `timeout-minutes` covers the whole job, including setup. "
+            "Allow time for all shards, especially if they run in sequence. "
+            "The job timeout cannot enforce individual shard limits. "
+            "Set those in the repository's test runner."
+        )
+        self.assertEqual(" ".join(guide.split()), expected)
+        paragraphs = [" ".join(p.split()) for p in template.split("\n\n")]
+        self.assertIn(f"{timing} {matrix}", paragraphs)
+
+    def test_shard_instructions_match_the_shared_workflow(self):
+        jobs = plan.build('["lint", "test", "test-integration"]', '["3.11", "3.15"]')
+        self.assertEqual([("test", "3.11"), ("test", "3.15"), ("test-integration", "3.15")],
+                         [(j["check"], j["python"]) for j in jobs if j["check"] != "lint"])
+
     def test_links_between_files_lead_somewhere(self):
         for page in [*ROOT.glob("*.md"), *ROOT.glob("docs/*.md")]:
             for target in re.findall(r"\]\(([^)#]+)\)", page.read_text(encoding="utf-8")):
