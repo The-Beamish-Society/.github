@@ -75,5 +75,61 @@ class TestThePages(unittest.TestCase):
                                      set(yaml.safe_load(form.read_text(encoding="utf-8"))))
 
 
+class TestPRSignature(unittest.TestCase):
+    pending = "Designed by Humans, Built with <AGENT - MODEL>. Review pending."
+    reviewed = "Designed by Humans, Built with <AGENT - MODEL>, Reviewed by <AGENT - MODEL>."
+
+    def test_template_keeps_unfilled_credits_in_a_comment(self):
+        raw = read(".github/pull_request_template.md")
+        visible = re.sub(r"<!--.*?-->", "", raw, flags=re.S)
+        self.assertEqual(3, visible.count("- [ ]"))
+        self.assertNotRegex(visible, r"Designed by Humans|Built with|Reviewed by|<AGENT")
+        self.assertIn("Paste it on a new line after the closing comment marker.", raw)
+        self.assertIn("Fill in confirmed names only.", raw)
+        self.assertIn("agent and model separated by a space.", " ".join(raw.split()))
+        self.assertIn("Update the credit when the current change has been reviewed.", raw)
+        self.assertIn(self.pending + "\n" + self.reviewed, raw)
+
+    def test_guide_examples_follow_the_two_forms(self):
+        text = read("CONTRIBUTING.md")
+        self.assertIn(self.reviewed, text)
+        self.assertIn("### PR signature\n", text)
+        adoption = read("docs/ADOPTING.md")
+        self.assertIn("../CONTRIBUTING.md#pr-signature", adoption)
+        self.assertIn("../.github/pull_request_template.md", adoption)
+        self.assertIn("CONTRIBUTING.md#pr-signature", read("AGENTS.md"))
+        builder = "Codex GPT-6.3 Astra"
+        examples = re.findall(r"^> (Designed by Humans, .*)$", text, re.M)
+        self.assertCountEqual(examples, [
+            self.reviewed.replace("<AGENT - MODEL>", "{}", 2).format(builder, "Claude Opus 5.5"),
+            self.pending.replace("<AGENT - MODEL>", builder),
+        ])
+
+    def test_instructions_for_credit_and_reassessment(self):
+        guide = " ".join(read("CONTRIBUTING.md").split())
+        for instruction in (
+            "even when you supply the description from the command line.",
+            "with the agent name, a space and the model name.",
+            "List multiple contributors with “and”.",
+            "If you cannot confirm a model, give the agent name alone.",
+            "Use “Humans” for a role performed entirely by people.",
+            "The verdict stays in the review record.",
+            "If a new revision needs another review, return to the pending wording.",
+        ):
+            self.assertIn(instruction, guide)
+
+    def test_copyable_agent_instructions_support_both_forms(self):
+        page = read("docs/AGENTS-template.md")
+        self.assertIn("Leave the signature placeholders for the PR author to fill in per change.",
+                      page)
+        block, = re.findall(r"```markdown\n(.*?)\n```", page, re.S)
+        self.assertIn(self.pending, block)
+        self.assertIn(self.reviewed, block)
+        self.assertIn("Use confirmed names only.", block)
+        self.assertIn("Separate agent and model with a space.", block)
+        self.assertIn("Update it after review.", block)
+        self.assertIn("including when using the CLI.", block)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -13,6 +13,7 @@ help` lists the rest.
 ## How a change lands
 
 A pull request to `main` whose `check / required` passes; the owner merges it. Nobody pushes to `main` directly.
+End agent-assisted PR descriptions with the [PR signature](CONTRIBUTING.md#pr-signature).
 
 ## Rules for this repository
 

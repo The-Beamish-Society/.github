@@ -26,7 +26,7 @@ End agent-assisted PR descriptions with this signature, including when using the
 
 `Designed by Humans, Built with <AGENT - MODEL>, Reviewed by <AGENT - MODEL>.`
 
-Use confirmed names only. While awaiting review of the current change, write
+Use confirmed names only. Separate agent and model with a space. While awaiting review, write
 `Designed by Humans, Built with <AGENT - MODEL>. Review pending.` Update it after review.
 
 ## Rules for this repository

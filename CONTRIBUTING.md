@@ -41,7 +41,8 @@ Here is an example after review.
 
 > Designed by Humans, Built with Codex GPT-6.3 Astra, Reviewed by Claude Opus 5.5.
 
-Use the actual agent and model for each role. List multiple contributors with “and”.
+Replace each `<AGENT - MODEL>` with the agent name, a space and the model name.
+List multiple contributors with “and”.
 If you cannot confirm a model, give the agent name alone. Use “Humans” for a role
 performed entirely by people.
 
