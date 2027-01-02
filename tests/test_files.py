@@ -61,6 +61,34 @@ class TestTheGuide(unittest.TestCase):
 
 
 class TestThePages(unittest.TestCase):
+    def test_shard_policy_in_the_guide_and_copyable_agent_instructions(self):
+        guide = read("docs/ADOPTING.md").partition("### When to split a test suite")[2]
+        template, = re.findall(r"```markdown\n(.*?)\n```", read("docs/AGENTS-template.md"), re.S)
+        # Check full instructions in both places. Keywords alone allow "does not fail".
+        instructions = (
+            "Time each CI shard including fixtures. Exclude queue time, checkout and `make setup`.",
+            "Compare runs on the same kind of runner and runtime version.",
+            "When a suite or shard regularly takes 10 minutes or more, split or rebalance it.",
+            "Unequal splits are fine. The 10-minute threshold is advisory.",
+            "Set a 15-minute timeout per shard. A timeout fails the required check.",
+            "Run every shard inside `make test`.",
+            "Only `test` runs on every listed Python version.",
+        )
+        for name, text in (("guide", guide.split("\n### ")[0]), ("template", template)):
+            for instruction in instructions:
+                with self.subTest(name=name, instruction=instruction):
+                    self.assertIn(instruction, " ".join(text.split()))
+
+    def test_shard_instructions_match_the_shared_workflow(self):
+        guide = " ".join(read("docs/ADOPTING.md").split())
+        jobs = plan.build('["lint", "test", "test-integration"]', '["3.11", "3.15"]')
+        self.assertEqual([("test", "3.11"), ("test", "3.15"), ("test-integration", "3.15")],
+                         [(j["check"], j["python"]) for j in jobs if j["check"] != "lint"])
+        self.assertIn(
+            "Adding `test-integration` to `checks` would run it only on the last version.", guide)
+        self.assertIn("Run the full suite exactly once per required configuration.", guide)
+        self.assertIn("The job timeout cannot enforce individual shard limits.", guide)
+
     def test_links_between_files_lead_somewhere(self):
         for page in [*ROOT.glob("*.md"), *ROOT.glob("docs/*.md")]:
             for target in re.findall(r"\]\(([^)#]+)\)", page.read_text(encoding="utf-8")):

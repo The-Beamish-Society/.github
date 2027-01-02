@@ -70,21 +70,24 @@ arrive as pull requests.
 
 ### When to split a test suite
 
-Treat an unsplit suite as one shard. Time each shard's test command in CI, including its
-fixtures. Compare runs on the same kind of runner and runtime version. Leave out queue
-time, checkout and `make setup`.
+Treat an unsplit suite as one shard. Time each CI shard including fixtures. Exclude queue
+time, checkout and `make setup`. Compare runs on the same kind of runner and runtime version.
 
-- **10 minutes is the signal to split.** When a suite or shard regularly takes 10 minutes
-  or more, split it or redistribute its tests. Crossing 10 minutes alone never fails CI.
-- **15 minutes is the hard limit for each shard.** Give each shard a 15-minute timeout
-  and fail the required check if it times out, even once. The shared workflow's
-  `timeout-minutes` covers the whole job, including setup. It cannot enforce this limit
-  for individual shards.
+When a suite or shard regularly takes 10 minutes or more, split or rebalance it.
+Unequal splits are fine. The 10-minute threshold is advisory. Set a 15-minute timeout
+per shard. A timeout fails the required check.
 
-Use measured runtimes to leave room below 10 minutes. A 50/50 split is unnecessary.
-For example, moving a group of slow integration tests into a four-minute shard might
-leave eight minutes of unit tests. Keep the full suite covered exactly once per required
-configuration and require every shard to pass.
+Use measured runtimes to leave room below 10 minutes. Moving slow integration tests
+into a four-minute shard might leave eight minutes of unit tests.
+
+Run every shard inside `make test`. Only `test` runs on every listed Python version.
+Adding `test-integration` to `checks` would run it only on the last version. Run the full
+suite exactly once per required configuration. Have `make test` fail if any shard fails
+or goes missing.
+
+The shared workflow's `timeout-minutes` covers the whole job, including setup. Allow
+time for all shards, especially if they run in sequence. The job timeout cannot enforce
+individual shard limits. Set those in the repository's test runner.
 
 ### Which Python versions
 
