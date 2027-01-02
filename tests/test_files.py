@@ -113,5 +113,88 @@ class TestThePages(unittest.TestCase):
                                      set(yaml.safe_load(form.read_text(encoding="utf-8"))))
 
 
+class TestPRSignature(unittest.TestCase):
+    pending = "Designed by Humans, Built with <AGENT - MODEL>. Review pending."
+    reviewed = "Designed by Humans, Built with <AGENT - MODEL>, Reviewed by <AGENT - MODEL>."
+
+    @staticmethod
+    def paragraphs(text):
+        # Check whole instructions, including who acts and when, ignoring line wrapping.
+        return [" ".join(part.split()) for part in text.split("\n\n")]
+
+    def test_template_keeps_unfilled_credits_in_a_comment(self):
+        raw = read(".github/pull_request_template.md")
+        visible = re.sub(r"<!--.*?-->", "", raw, flags=re.S)
+        self.assertEqual(3, visible.count("- [ ]"))
+        self.assertNotRegex(visible, r"Designed by Humans|Built with|Reviewed by|<AGENT")
+        comments = re.findall(r"<!--(.*?)-->", raw, re.S)
+        forms = self.pending + "\n" + self.reviewed
+        matches = [comment for comment in comments if forms in comment]
+        self.assertEqual(len(matches), 1)
+        comment = matches[0]
+        self.assertEqual(" ".join(comment.split()), (
+            "For an agent-assisted PR, copy one of the two lines inside this comment. "
+            "Paste it on a new line after the closing comment marker. "
+            f"Text inside this comment is hidden. {self.pending} {self.reviewed} "
+            "Fill in confirmed names only. Replace each placeholder with the agent and model "
+            "separated by a space. Update the credit when the current change has been reviewed."
+        ))
+
+    def test_guide_examples_follow_the_two_forms(self):
+        text = read("CONTRIBUTING.md")
+        self.assertIn(f"`{self.reviewed}`", self.paragraphs(text))
+        builder = "Codex GPT-6.3 Astra"
+        examples = re.findall(r"^> (Designed by Humans, .*)$", text, re.M)
+        self.assertEqual(examples, [
+            self.reviewed.replace("<AGENT - MODEL>", "{}", 2).format(builder, "Claude Opus 5.5"),
+            self.pending.replace("<AGENT - MODEL>", builder),
+        ])
+
+    def test_repositories_point_to_the_signature_at_the_end_of_the_pr(self):
+        self.assertIn("### PR signature", read("CONTRIBUTING.md").splitlines())
+        self.assertIn(
+            "End agent-assisted PR descriptions with the "
+            "[PR signature](CONTRIBUTING.md#pr-signature).",
+            read("AGENTS.md").splitlines(),
+        )
+        self.assertIn(
+            "Use the [standard signature](../CONTRIBUTING.md#pr-signature) at the end of "
+            "agent-assisted pull request descriptions. If your repository has its own template, "
+            "include the instructions from the "
+            "[shared PR template](../.github/pull_request_template.md). "
+            "Builders who supply the description directly include the signature themselves.",
+            self.paragraphs(read("docs/ADOPTING.md")),
+        )
+
+    def test_instructions_for_credit_and_reassessment(self):
+        guide = self.paragraphs(read("CONTRIBUTING.md"))
+        self.assertIn(
+            "End an agent-assisted pull request description with this line, even when you "
+            "supply the description from the command line.", guide)
+        self.assertIn(
+            "Replace each `<AGENT - MODEL>` with the agent name, a space and the model name. "
+            "List multiple contributors with “and”. If you cannot confirm a model, give the "
+            "agent name alone. Use “Humans” for a role performed entirely by people.", guide)
+        self.assertIn(
+            "While review is outstanding, use the shorter form below. Update it when review "
+            "finishes. If a new revision needs another review, return to the pending wording. "
+            "Reviewer credit records who reviewed the change. The verdict stays in the review "
+            "record.", guide)
+
+    def test_copyable_agent_instructions_support_both_forms(self):
+        page = read("docs/AGENTS-template.md")
+        self.assertIn("Leave the signature placeholders for the PR author to fill in per change.",
+                      page)
+        block, = re.findall(r"```markdown\n(.*?)\n```", page, re.S)
+        instructions = self.paragraphs(block)
+        self.assertIn(
+            "End agent-assisted PR descriptions with this signature, including when using the CLI.",
+            instructions)
+        self.assertIn(f"`{self.reviewed}`", instructions)
+        self.assertIn(
+            "Use confirmed names only. Separate agent and model with a space. "
+            f"While awaiting review, write `{self.pending}` Update it after review.", instructions)
+
+
 if __name__ == "__main__":
     unittest.main()

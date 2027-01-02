@@ -28,7 +28,28 @@ The pull request page shows the same names as your terminal. If `check / lint` i
 
 ## Working with an AI agent
 
-That is welcome. You are responsible for what you submit: read it, run it, and say in the
-pull request that an agent helped.
+That is welcome. You are responsible for what you submit. Read it and run it.
+
+### PR signature
+
+End an agent-assisted pull request description with this line, even when you supply the
+description from the command line.
+
+`Designed by Humans, Built with <AGENT - MODEL>, Reviewed by <AGENT - MODEL>.`
+
+Here is an example after review.
+
+> Designed by Humans, Built with Codex GPT-6.3 Astra, Reviewed by Claude Opus 5.5.
+
+Replace each `<AGENT - MODEL>` with the agent name, a space and the model name.
+List multiple contributors with “and”.
+If you cannot confirm a model, give the agent name alone. Use “Humans” for a role
+performed entirely by people.
+
+While review is outstanding, use the shorter form below. Update it when review finishes.
+If a new revision needs another review, return to the pending wording. Reviewer credit
+records who reviewed the change. The verdict stays in the review record.
+
+> Designed by Humans, Built with Codex GPT-6.3 Astra. Review pending.
 
 Everyone here follows the [Code of Conduct](CODE_OF_CONDUCT.md).

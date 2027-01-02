@@ -181,6 +181,13 @@ notes stay in files git ignores. Claude Code reads `CLAUDE.md`, so a repository 
 adds a `CLAUDE.md` holding the one line `@AGENTS.md`. [AGENTS-template.md](AGENTS-template.md)
 is a starting point.
 
+### PR signature
+
+Use the [standard signature](../CONTRIBUTING.md#pr-signature) at the end of agent-assisted
+pull request descriptions. If your repository has its own template, include the instructions
+from the [shared PR template](../.github/pull_request_template.md). Builders who supply the
+description directly include the signature themselves.
+
 ## 5. Settings
 
 - `main` changes only through a pull request with `check / required` green, from GitHub
